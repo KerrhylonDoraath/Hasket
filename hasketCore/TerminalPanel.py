@@ -1,6 +1,7 @@
 import os
 import subprocess
 import threading
+import time
 from tkinter import Frame, Text, Scrollbar, TclError
 import tkinter.messagebox
 
@@ -13,12 +14,12 @@ from hasketCore.ScriptIO import ScriptIO
 class EditorTerminalOut(GenericPanel):
     def __init__(self, master):
         GenericPanel.__init__(self, master)
-        self._mode = "TERMINAL"
         self._running = False
         self._GHCIThread = None
         self._GHCILoc = None
         self._process = None
         self._boundEditor = None
+        self._awaitingCallback = False
 
         self.__microFrame = Frame(master, highlightthickness=0, highlightcolor="#000080")
         self.__mainTextWidget = Text(self.__microFrame, width=100, height=20, state="disabled",
@@ -62,18 +63,27 @@ class EditorTerminalOut(GenericPanel):
             return None
         while mEntry[0] == '\n':
             mEntry = mEntry[1:]
+            if len(mEntry) == 0:
+                return None
         return mEntry
 
     def _submitTerminalEntry(self) -> None:
         possibleLine = self._collectLine()
         if not possibleLine:
             return
+        if self._awaitingCallback:
+            self._outputPipe("> Please wait while GHCi reboots...\n")
+            return
+
         if possibleLine[0] == "\\":
             self._callCommandLibrary(possibleLine[1:-1])
         else:
-            self._process.stdin.write(possibleLine)
-            self._process.stdin.flush()
-            self._outputPipe(possibleLine)  ##pipe it to output
+            try:
+                self._process.stdin.write(possibleLine)
+                self._process.stdin.flush()
+                self._outputPipe(possibleLine)  ##pipe it to output
+            except OSError:
+                self._outputPipe("> GHCi has closed. Please run \\restart to restart GHCi.\n")
 
     def printOut(self, text: str) -> None:
         self.__mainTextWidget.config(state="normal")
@@ -107,7 +117,7 @@ class EditorTerminalOut(GenericPanel):
             self._process.stdin.write(f":load {mEntry}\n")
             self._process.stdin.flush()
         except Exception as e:
-            self._outputPipe(f"> {e}\n")
+            raise e
 
     def _commLoadScript(self, parameters: list[str]) -> None:
         if len(parameters) == 2:
@@ -118,6 +128,10 @@ class EditorTerminalOut(GenericPanel):
             rawIn = parameters[1].encode("unicode_escape").decode()
             self._process.stdin.write(f":load {rawIn}\n")
             self._process.stdin.flush()
+            scriptParameters = ScriptIO.importScript(rawIn)
+            self._boundEditor.restartEditor(scriptParameters[0],
+                                            scriptParameters[1],
+                                            scriptParameters[2])
         elif len(parameters) >= 3:
             self._outputPipe("> Please only specify one script.\n")
         else:
@@ -128,7 +142,7 @@ class EditorTerminalOut(GenericPanel):
         if mInput[0] == "loadEditor":
             self._commLoadEditor()
         elif mInput[0] == "restart":
-            self.startGHCI()
+            self._restartGHCI()
         elif mInput[0] == "clear":
             self.clearOutput()
         elif mInput[0] == "load":
@@ -153,6 +167,38 @@ class EditorTerminalOut(GenericPanel):
 
         return False
 
+    def _restartGHCI(self) -> None:
+        if self._running:
+            self._running = False
+            self._process.stdin.write(":quit\r\n")
+            self._process.stdin.flush()
+            self._process.kill()
+            self._process.stdout.flush()
+            self._awaitingCallback = True
+            self._outputPipe("> Please wait while GHCi reboots...\n")
+        else:
+            self.startGHCI(self._GHCILoc)
+
+    def _commandGHCI(self) -> bool:
+
+        self._process = subprocess.Popen("ghci",
+                                         shell=True, stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                         text=True)
+        iterCount = 20
+        stable = True
+        for _ in range(iterCount):
+            if self._process.poll():
+               stable = False
+            time.sleep(0.001)
+
+        if stable:
+            self._running = True
+            self._GHCIThread = threading.Thread(target=self._updater, daemon=True)
+            self._GHCIThread.start()
+
+        return stable
+
     def startGHCI(self, found: str | None = None) -> bool:
         """Attempts to start GHCi.
 
@@ -163,7 +209,9 @@ class EditorTerminalOut(GenericPanel):
              True: Successfully loaded ghci.
              False: Could not complete loading.
         """
-
+        if not self._running:
+            if self._commandGHCI():
+                return True
         valid = self._findGHCI(found)
         if valid:
             self._process = subprocess.Popen([self._GHCILoc],
@@ -187,11 +235,17 @@ class EditorTerminalOut(GenericPanel):
                 break
             line = self._process.stdout.readline()
             if not line:
+                self._running = False
                 break
             try:
                 self._outputPipe(line)
             except RuntimeError:
                 pass
+        self._running = False
+        if self._awaitingCallback:
+            self._awaitingCallback = False
+            self.startGHCI(self._GHCILoc)
+
 
     def bindEditor(self, editor: EditorPanel) -> None:
         """Binds the provided editor panel to the terminal.

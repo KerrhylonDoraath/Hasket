@@ -1,13 +1,14 @@
 ##hasket.py - A pythonic interface for developing haskell.
-
 # IMPORTS
-from tkinter import *
+from tkinter import Frame, Label, Menu, Tk, TclError
+from tkinter import colorchooser
 
 from hasketCore.EditorPanel import EditorPanel
 from hasketCore.GenericPanel import GenericPanel
 from hasketCore.TerminalPanel import EditorTerminalOut
+#from hasketCore.SamplePanel import SamplePanel
 from hasketCore.ScriptIO import ScriptIO
-from hasketCore.Utils import lineParse
+#from hasketCore.Utils import lineParse
 from hasketCore.Configurations import Configurations
 
 STATE_INACTIVE = "#D0D0D0"
@@ -16,6 +17,8 @@ STATE_ACTIVE = "#FFFFFF"
 WINDOW_TITLE = "Hasket"
 VERSION = "1.1"
 
+DEFAULT_PANEL_COLOUR = "#808080"
+DEFAULT_ACCENT_COLOUR = "#000080"
 
 # Main window
 class HasketWindow:
@@ -23,14 +26,18 @@ class HasketWindow:
         self._outputPipe = None
         self._panels = []
         self._panelDictionaries = []
-        self._mode = "UNDEFINED"
+        self._loadedPanelID = "UNDEFINED"
+
+        self._backgroundColour = DEFAULT_PANEL_COLOUR
+        self._accentColour = DEFAULT_ACCENT_COLOUR
 
         self.__root = Tk()
-        self.__panelBar = Frame(self.__root, bg="#000080")
-        self.__paddingBar = Frame(self.__panelBar, bg="#808080")
-        self.__drawSpace = Frame(self.__root, bg="#000080")
+        self.__panelBar = Frame(self.__root, bg=self._accentColour)
+        self.__paddingBar = Frame(self.__panelBar, bg=self._backgroundColour)
+        self.__drawSpace = Frame(self.__root, bg=self._accentColour)
 
         self._generateWindow()
+        self._setMenubar()
 
         self.createPanel("TERMINAL", EditorTerminalOut)
         self.createPanel("EDITOR", EditorPanel)
@@ -41,9 +48,51 @@ class HasketWindow:
 
         self._loadConfigFile()
 
+    def _selectAccentColour(self) -> None:
+        self._reloadAccentColour(colorchooser.askcolor()[1])
+        ScriptIO.rewriteConfigFile("accentColour", self._accentColour)
+
+    def _selectBackgroundColour(self) -> None:
+        self._reloadBackgroundColour(colorchooser.askcolor()[1])
+        ScriptIO.rewriteConfigFile("accentColour", self._accentColour)
+
+    def _setMenubar(self) -> None:
+        menubar = Menu(self.__root)
+        preferences = Menu(menubar, title="Preferences", tearoff=False)
+        preferences.add_command(label="Select Accent Colour", command=self._selectAccentColour)
+        preferences.add_command(label="Select Background Colour", command=self._selectBackgroundColour)
+        menubar.add_cascade(menu=preferences, label="Preferences")
+        self.__root.config(menu=menubar)
+
+
+    def _reloadBackgroundColour(self, newColour: str | None) -> None:
+        if not newColour:
+            newColour = self._backgroundColour
+        self._backgroundColour = newColour
+        self._reloadColours()
+        ScriptIO.rewriteConfigFile("backgroundColour", self._backgroundColour)
+
+    def _reloadAccentColour(self, newColour: str | None) -> None:
+        if not newColour:
+            newColour = self._accentColour
+        self._accentColour = newColour.upper()
+        self._reloadColours()
+        mEditor = self.searchDictionary("EDITOR")["Class"]
+        mEditor.setAccentColour(self._accentColour)
+        ScriptIO.rewriteConfigFile("accentColour", self._accentColour)
+
     def _loadConfigFile(self) -> None:
         terminal = self.searchDictionary("TERMINAL")
         terminal["Class"].startGHCI(Configurations.GHCI_LOCATION)
+        """elif entry[0] == "backgroundColour":
+            self._reloadBackgroundColour(entry[1])
+        elif entry[0] == "accentColour":
+            self._reloadAccentColour(entry[1])"""
+
+    def _reloadColours(self):
+        self.__panelBar.config(bg=self._accentColour)
+        self.__root.config(bg=self._backgroundColour)
+        self.__drawSpace.config(bg=self._accentColour)
 
     def start(self) -> None:
         """Starts Hasket."""
@@ -67,14 +116,17 @@ class HasketWindow:
     def _generatePanelLabel(self, panelName):
         self._panels.append(Label(self.__panelBar,
                                   text=panelName, bg=STATE_INACTIVE, highlightthickness=0))
-        self._panels[-1].pack(side=LEFT, padx=2, pady=2)
+        self._panels[-1].pack(side="left", padx=2, pady=2)
         self._panels[-1].bind("<Button-1>", lambda event: self.swapMode(panelName))
         return self._panels[-1]
 
     def _generateWindow(self):
         self.__root.geometry("800x500")
         self.__root.config(bg="#404040")
-        self.__root.iconbitmap("HASKET.ico")
+        try:
+            self.__root.iconbitmap("HASKET.ico")
+        except TclError:
+            pass
         self.__root.minsize(800, 500)
         self.__root.title(f"{WINDOW_TITLE} {VERSION}")
 
@@ -104,8 +156,8 @@ class HasketWindow:
     def unloadCurrentPanel(self) -> None:
         """Unloads the currently active panel."""
 
-        if self.searchDictionary(self._mode):
-            entry = self.searchDictionary(self._mode)
+        if self.searchDictionary(self._loadedPanelID):
+            entry = self.searchDictionary(self._loadedPanelID)
             entry["Class"].unloadPanel()
             entry["Label"].config(bg=STATE_INACTIVE)
 
@@ -115,7 +167,7 @@ class HasketWindow:
         if self.searchDictionary(panelID):
             entry = self.searchDictionary(panelID)
             entry["Class"].loadPanel()
-            self._mode = panelID
+            self._loadedPanelID = panelID
             entry["Label"].config(bg=STATE_ACTIVE)
 
     def swapMode(self, newPanel: str) -> None:
@@ -127,10 +179,10 @@ class HasketWindow:
     def nextPanel(self) -> None:
         """Moves the currently active panel to the next one."""
 
-        if self._mode == "UNDEFINED":
+        if self._loadedPanelID == "UNDEFINED":
             self.swapMode(self._panelDictionaries[0]["ID"])
         else:
-            mEntry = self.searchDictionary(self._mode)
+            mEntry = self.searchDictionary(self._loadedPanelID)
             mIndex = self._panelDictionaries.index(mEntry)
             mIndex = (mIndex + 1) % len(self._panelDictionaries)
             self.swapMode(self._panelDictionaries[mIndex]["ID"])
@@ -144,4 +196,8 @@ class HasketWindow:
 if __name__ == "__main__":
     Configurations.loadConfigurationsFromFile()
     mWindow = HasketWindow()
+
+    #Adding a new panel.
+    #mWindow.createPanel("EXAMPLE", SamplePanel)
+
     mWindow.start()
