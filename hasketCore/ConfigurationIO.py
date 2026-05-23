@@ -25,13 +25,18 @@ class ConfigurationIO:
         importData = []
         try:
             with open("HaskConf.cfg", "r") as configFile:
-                mData = configFile.readline()
+                mData = ""
+                while len(mData) == 0:
+                    mData = configFile.readline()
+                print("HELP!")
                 if mData[-1] == "\n":
                     mData = mData[:-1]
 
                 while mData != "":
                     importData.append(ConfigurationIO._parseConfigLine(mData))
                     mData = configFile.readline()
+                    if len(mData) == 0:
+                        continue
                     if mData[-1] == "\n":
                         mData = mData[:-1]
 
