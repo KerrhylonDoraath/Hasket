@@ -8,11 +8,10 @@ from hasketCore.GenericPanel import GenericPanel
 from hasketCore.TerminalPanel import EditorTerminalOut
 from hasketCore.ScriptIO import ScriptIO
 from hasketCore.Utils import lineParse
+from hasketCore.Configurations import Configurations
 
 STATE_INACTIVE = "#D0D0D0"
 STATE_ACTIVE = "#FFFFFF"
-
-CONFIG_FILE_TOKENS = ["config"]
 
 WINDOW_TITLE = "Hasket"
 VERSION = "1.1"
@@ -43,13 +42,8 @@ class HasketWindow:
         self._loadConfigFile()
 
     def _loadConfigFile(self) -> None:
-        importData = ScriptIO.readConfigFile()
-        if importData:
-            resultantSet = lineParse(importData)
-            for entry in resultantSet:
-                if entry[0] == "config":
-                    terminal = self.searchDictionary("TERMINAL")
-                    terminal["Class"].startGHCI(entry[1])
+        terminal = self.searchDictionary("TERMINAL")
+        terminal["Class"].startGHCI(Configurations.GHCI_LOCATION)
 
     def start(self) -> None:
         """Starts Hasket."""
@@ -148,5 +142,6 @@ class HasketWindow:
 
 
 if __name__ == "__main__":
+    Configurations.loadConfigurationsFromFile()
     mWindow = HasketWindow()
     mWindow.start()

@@ -148,7 +148,7 @@ class EditorTerminalOut(GenericPanel):
             if mPath:
                 if os.path.isfile(mPath):
                     self._GHCILoc = mPath
-                    ScriptIO.writeConfigFile(f"config: {self._GHCILoc}\n")
+                    ScriptIO.writeConfigFile(f"ghci: {self._GHCILoc}\n")
                     return True
 
         return False
