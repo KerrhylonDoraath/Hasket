@@ -18,33 +18,73 @@ class PanelConfigurations:
 
 
 class Configurations:
-    GHCI_LOCATION: str | None = None
+    _GHCI_LOCATION: str | None = None
 
     ## defaults
-    STATE_INACTIVE = "#D0D0D0"
-    STATE_ACTIVE = "#FFFFFF"
-    WINDOW_TITLE = "Hasket"
-    VERSION = "1.1"
+    _STATE_INACTIVE = "#D0D0D0"
+    _STATE_ACTIVE = "#FFFFFF"
+    _PANEL_COLOUR = "#808080"
+    _ACCENT_COLOUR = "#000080"
+
+
+    _WINDOW_TITLE = "Hasket"
+    _VERSION = "1.1"
+
+    @staticmethod
+    def setPanelColour(panelColour: str) -> None:
+        Configurations._PANEL_COLOUR = panelColour
+
+    @staticmethod
+    def setAccentColour(accentColour: str) -> None:
+        Configurations._ACCENT_COLOUR = accentColour
 
     @staticmethod
     def setGHCILocation(GHCILoc: str) -> None:
-        Configurations.GHCI_LOCATION = GHCILoc
+        Configurations._GHCI_LOCATION = GHCILoc
 
     @staticmethod
     def setInactive(inactiveColour: int) -> None:
-        Configurations.STATE_INACTIVE = inactiveColour
+        Configurations._STATE_INACTIVE = inactiveColour
 
     @staticmethod
     def setActive(activeColour: str) -> None:
-        Configurations.STATE_ACTIVE = activeColour
+        Configurations._STATE_ACTIVE = activeColour
 
     @staticmethod
     def setTitle(title: str) -> None:
-        Configurations.WINDOW_TITLE = title
+        Configurations._WINDOW_TITLE = title
 
     @staticmethod
     def setVersion(version: str) -> None:
-        Configurations.VERSION = version
+        Configurations._VERSION = version
+
+    @staticmethod
+    def getPanelColour() -> str:
+        return Configurations._PANEL_COLOUR
+
+    @staticmethod
+    def getAccentColour() -> str:
+        return Configurations._ACCENT_COLOUR
+
+    @staticmethod
+    def getGHCILocation() -> str:
+        return Configurations._GHCI_LOCATION
+
+    @staticmethod
+    def getInactive() -> str:
+        return Configurations._STATE_INACTIVE
+
+    @staticmethod
+    def getActive() -> str:
+        return Configurations._STATE_ACTIVE
+
+    @staticmethod
+    def getTitle() -> str:
+        return Configurations._WINDOW_TITLE
+
+    @staticmethod
+    def getVersion() -> str:
+        return Configurations._VERSION
 
     @staticmethod
     def loadConfigurationsFromFile() -> None:
