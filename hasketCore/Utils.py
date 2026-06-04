@@ -26,3 +26,9 @@ def lineParse(inputLines: list[str]) -> list[list[str]]:
         entry.append(scanner[1:])
         resultSet.append(entry)
     return resultSet
+
+def fold(strList: list[str]) -> str:
+    resultantString = ""
+    for obj in strList:
+        resultantString += obj
+    return resultantString
